@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>پنل مدیریت زارویما | Zarvima / Oxy Night</title>
+  <style>
+    :root{--bg:#0c1120;--card:#141d38;--card2:#1c284d;--text:#f3f6ff;--muted:#a6b2d6;--accent:#34d399;--accent2:#7c8cff;--border:rgba(255,255,255,.1);--danger:#f87171}
+    *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}
+    .container{max-width:1000px;margin:auto;padding:24px 16px 60px}.topbar,.card,.kpi,.login{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px 20px;margin-bottom:20px}
+    .topbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}.topbar h1{margin:0;font-size:1.2rem}.topbar p{margin:4px 0 0;font-size:.85rem;color:var(--muted)}
+    .btn{padding:10px 16px;border-radius:12px;border:0;font-family:inherit;font-weight:700;cursor:pointer}.btn:disabled{opacity:.55;cursor:not-allowed}.primary{background:var(--accent);color:#062117}.secondary{background:var(--accent2);color:white}.danger{background:rgba(248,113,113,.16);color:var(--danger);border:1px solid rgba(248,113,113,.35)}
+    .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:22px}.kpi{margin:0;padding:16px}.kpi span{display:block;color:var(--muted);font-size:.85rem}.kpi strong{font-size:1.5rem;color:var(--accent)}
+    .card h2{margin:0 0 14px;font-size:1.08rem}.review-box{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px}
+    .review-head{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px}textarea,input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;margin:8px 0 10px}textarea{min-height:72px;resize:vertical}
+    label{display:block;color:var(--muted);font-size:.9rem}.actions{display:flex;flex-wrap:wrap;gap:8px}.status{font-size:.9rem;margin:8px 0 14px}.ok{color:var(--accent)}.err{color:var(--danger)}.muted{color:var(--muted);font-size:.85rem}.hidden{display:none!important}
+  </style>
+</head>
+<body>
+<div class="container">
+  <header class="topbar">
+    <div><h1>پنل مدیریت فروشگاه زارویما / Zarvima (Oxy Night)</h1><p>اتصال امن به Supabase</p></div>
+    <div class="actions">
+      <button id="refreshBtn" class="btn primary hidden">همگام‌سازی اطلاعات</button>
+      <button id="logoutBtn" class="btn danger hidden">خروج از حساب</button>
+    </div>
+  </header>
+
+  <div id="globalStatus" class="status">برای ورود، از حساب ادمین Supabase استفاده کنید.</div>
+
+  <section id="loginPanel" class="login">
+    <h2>ورود مدیر</h2>
+    <form id="loginForm">
+      <label for="email">ایمیل ادمین</label>
+      <input id="email" type="email" autocomplete="username" required placeholder="admin@example.com">
+      <label for="password">رمز عبور</label>
+      <input id="password" type="password" autocomplete="current-password" required placeholder="رمز عبور حساب Supabase">
+      <button id="loginBtn" class="btn primary" type="submit">ورود امن</button>
+    </form>
+    <p class="muted">این صفحه رمز عبور را ذخیره نمی‌کند. ورود از طریق Supabase Auth انجام می‌شود.</p>
+  </section>
+
+  <main id="dashboard" class="hidden">
+    <div class="kpis">
+      <div class="kpi"><span>بازدید امروز</span><strong id="kpiTodayViews">—</strong></div>
+      <div class="kpi"><span>کل بازدید ثبت‌شده</span><strong id="kpiTotalViews">—</strong></div>
+      <div class="kpi"><span>تعداد کل نظرات</span><strong id="kpiReviewsCount">—</strong></div>
+    </div>
+    <section class="card"><h2>مدیریت نظرات و پاسخ ادمین</h2><div id="adminReviewsContainer">در حال بارگذاری...</div></section>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+  "use strict";
+  const SUPABASE_URL = "https://xccdtekcqmxx.supabase.co";
+  // Publishable key is intended for browser use. Protect data with Supabase RLS policies.
+  const SUPABASE_KEY = "sb_publishable_DN8FVpS4q_186hcPsdK16Q_uqe0IPj6";
+  const { createClient } = window.supabase;
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+
+  const $ = (id) => document.getElementById(id);
+  let currentUser = null;
+
+  function status(message, error = false) {
+    $("globalStatus").textContent = message;
+    $("globalStatus").className = "status " + (error ? "err" : "ok");
+  }
+  function showLoggedIn(user) {
+    currentUser = user;
+    $("loginPanel").classList.add("hidden");
+    $("dashboard").classList.remove("hidden");
+    $("refreshBtn").classList.remove("hidden");
+    $("logoutBtn").classList.remove("hidden");
+  }
+  function showLoggedOut() {
+    currentUser = null;
+    $("loginPanel").classList.remove("hidden");
+    $("dashboard").classList.add("hidden");
+    $("refreshBtn").classList.add("hidden");
+    $("logoutBtn").classList.add("hidden");
+    $("adminReviewsContainer").textContent = "";
+    $("kpiTodayViews").textContent = "—";
+    $("kpiTotalViews").textContent = "—";
+    $("kpiReviewsCount").textContent = "—";
+  }
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+    }[c]));
+  }
+
+  async function syncAll() {
+    if (!currentUser) return;
+    status("در حال دریافت اطلاعات از Supabase...");
+    $("refreshBtn").disabled = true;
+    try {
+      const [reviewsResult, viewsResult] = await Promise.all([
+        db.from("reviews").select("*").order("id", { ascending: false }),
+        db.from("daily_views").select("date,views").order("date", { ascending: false })
+      ]);
+      if (reviewsResult.error) throw reviewsResult.error;
+      if (viewsResult.error) throw viewsResult.error;
+
+      const reviews = reviewsResult.data || [];
+      const viewsRows = viewsResult.data || [];
+      // Uses the browser's local calendar date rather than UTC.
+      const d = new Date();
+      const today = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+      const todayItem = viewsRows.find(row => String(row.date).slice(0,10) === today);
+      const todayViews = Number(todayItem?.views) || 0;
+      const totalViews = viewsRows.reduce((sum, row) => sum + (Number(row.views) || 0), 0);
+
+      $("kpiTodayViews").textContent = todayViews.toLocaleString("fa-IR");
+      $("kpiTotalViews").textContent = totalViews.toLocaleString("fa-IR");
+      $("kpiReviewsCount").textContent = reviews.length.toLocaleString("fa-IR");
+      renderReviews(reviews);
+      status("همگام‌سازی با موفقیت انجام شد.");
+    } catch (error) {
+      console.error(error);
+      status(error.message || "خطا در دریافت اطلاعات. دسترسی‌های RLS و نام ستون‌ها را بررسی کنید.", true);
+    } finally {
+      $("refreshBtn").disabled = false;
+    }
+  }
+
+  function renderReviews(reviews) {
+    const container = $("adminReviewsContainer");
+    if (!reviews.length) {
+      container.textContent = "هیچ نظری در دیتابیس ثبت نشده است.";
+      return;
+    }
+    container.innerHTML = reviews.map(r => {
+      const id = String(r.id);
+      return `<article class="review-box" data-review-id="${escapeHtml(id)}">
+        <div class="review-head">
+          <strong>${escapeHtml(r.name || "کاربر")} (${escapeHtml(r.rating ?? "—")} ★)</strong>
+          <span>#${escapeHtml(id)}</span>
+        </div>
+        <div>${escapeHtml(r.comment || "")}</div>
+        <label for="reply-${escapeHtml(id)}">پاسخ ادمین</label>
+        <textarea id="reply-${escapeHtml(id)}" maxlength="3000" placeholder="پاسخ ادمین را اینجا بنویسید...">${escapeHtml(r.reply || "")}</textarea>
+        <div class="actions">
+          <button type="button" class="btn secondary save-btn" data-id="${escapeHtml(id)}">ذخیره پاسخ</button>
+          <button type="button" class="btn danger delete-btn" data-id="${escapeHtml(id)}">حذف نظر</button>
+        </div>
+      </article>`;
+    }).join("");
+  }
+
+  async function saveReply(id, button) {
+    const textarea = $("reply-" + CSS.escape(id));
+    if (!textarea) return;
+    button.disabled = true;
+    try {
+      const { data, error } = await db.from("reviews").update({ reply: textarea.value.trim() }).eq("id", id).select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("هیچ ردیفی تغییر نکرد؛ Policy ادمین یا شناسه نظر را بررسی کنید.");
+      status(`پاسخ نظر #${id} ذخیره شد.`);
+    } catch (error) {
+      console.error(error);
+      status(error.message || "ذخیره پاسخ ناموفق بود.", true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function deleteReview(id, button) {
+    if (!confirm(`نظر شماره ${id} حذف شود؟ این کار قابل بازگشت نیست.`)) return;
+    button.disabled = true;
+    try {
+      const { data, error } = await db.from("reviews").delete().eq("id", id).select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("هیچ ردیفی حذف نشد؛ Policy ادمین یا شناسه نظر را بررسی کنید.");
+      status(`نظر #${id} حذف شد.`);
+      await syncAll();
+    } catch (error) {
+      console.error(error);
+      status(error.message || "حذف نظر ناموفق بود.", true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  $("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("loginBtn");
+    button.disabled = true;
+    status("در حال ورود...");
+    try {
+      const { data, error } = await db.auth.signInWithPassword({
+        email: $("email").value.trim(),
+        password: $("password").value
+      });
+      if (error) throw error;
+      showLoggedIn(data.user);
+      $("password").value = "";
+      await syncAll();
+    } catch (error) {
+      status(error.message || "ورود ناموفق بود.", true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("refreshBtn").addEventListener("click", syncAll);
+  $("logoutBtn").addEventListener("click", async () => {
+    const { error } = await db.auth.signOut();
+    if (error) status(error.message, true);
+    else { showLoggedOut(); status("از حساب خارج شدید."); }
+  });
+
+  $("adminReviewsContainer").addEventListener("click", (event) => {
+    const saveButton = event.target.closest(".save-btn");
+    const deleteButton = event.target.closest(".delete-btn");
+    if (saveButton) saveReply(saveButton.dataset.id, saveButton);
+    if (deleteButton) deleteReview(deleteButton.dataset.id, deleteButton);
+  });
+
+  db.auth.onAuthStateChange((_event, session) => {
+    if (session?.user) {
+      showLoggedIn(session.user);
+      // Avoid duplicate fetch during INITIAL_SESSION; the initial check below handles it.
+    } else {
+      showLoggedOut();
+    }
+  });
+
+  (async () => {
+    const { data, error } = await db.auth.getSession();
+    if (error) status(error.message, true);
+    if (data.session?.user) {
+      showLoggedIn(data.session.user);
+      await syncAll();
+    }
+  })();
+})();
+</script>
+</body>
+</html>
